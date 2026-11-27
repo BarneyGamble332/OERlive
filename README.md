@@ -24,7 +24,8 @@ Beim Start läuft der zuletzt gesehene Sender. Untertitel sind ausgeschaltet.
 | nach rechts wischen      | zuletzt gesehener Sender          |
 | tippen                   | Senderliste öffnen / schließen    |
 | in der Liste tippen      | Sender einschalten                |
-| lange drücken            | Sender aufnehmen, dann Zielplatz antippen |
+| lange drücken            | Menü: verschieben / entfernen / wiederherstellen |
+| ✕ Beenden (in der Liste) | App beenden                       |
 | Zurück                   | Liste schließen · 2× = App beenden|
 
 Installieren: APK-Adresse unten im Handy-Browser öffnen und die Installation erlauben.
@@ -32,10 +33,11 @@ Installieren: APK-Adresse unten im Handy-Browser öffnen und die Installation er
 ### Sender sortieren (Fernbedienung)
 
 1. OK drücken, um die Senderliste zu öffnen
-2. Zum Sender gehen und ▶ drücken, um ihn aufzunehmen (↕ erscheint)
+2. Zum Sender gehen, ▶ drücken und „Verschieben“ wählen (↕ erscheint)
 3. Mit ▲▼ an den gewünschten Platz schieben
 4. OK drücken, um ihn abzulegen
 
+Im selben Menü (▶) lassen sich Sender entfernen und entfernte wiederherstellen.
 Die Reihenfolge bleibt gespeichert. Der laufende Sender ist mit ● markiert.
 
 ## Bauen

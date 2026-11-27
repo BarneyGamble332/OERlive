@@ -1,6 +1,7 @@
 package de.oerlive.tv
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.UiModeManager
 import android.content.res.Configuration
 import android.os.Build
@@ -61,6 +62,8 @@ class MainActivity : Activity() {
     private lateinit var panelHint: TextView
     private var moveMode = false
     private var movingPos = -1
+    private lateinit var allChannels: List<Channel>
+    private val hidden = mutableSetOf<String>()
     private var isTv = true
     private var player: ExoPlayer? = null
 
@@ -109,7 +112,10 @@ class MainActivity : Activity() {
             if (isTv) "▲▼ umschalten   OK Senderliste   ◀ letzter Sender"
             else "↑↓ wischen umschalten   Tippen Senderliste"
 
-        channels = applySavedOrder(loadChannels())
+        allChannels = loadChannels()
+        prefs.getString("hidden", null)?.split("\n")?.filter { it.isNotBlank() }?.let { hidden.addAll(it) }
+        channels = applySavedOrder(allChannels).filter { it.name !in hidden }.toMutableList()
+        if (channels.isEmpty()) { hidden.clear(); channels = allChannels.toMutableList() }
         current = indexOfName(prefs.getString("currentName", null), 0)
         previous = indexOfName(prefs.getString("previousName", null), current)
 
@@ -126,8 +132,14 @@ class MainActivity : Activity() {
             }
         }
         channelList.onItemLongClickListener = AdapterView.OnItemLongClickListener { _, _, pos, _ ->
-            setMoveMode(true, pos)
+            if (!moveMode) showActions(pos)
             true
+        }
+
+        // Beenden-Knopf in der Senderliste (nur am Handy; am TV beendet 2× Zurück)
+        findViewById<TextView>(R.id.exitButton).apply {
+            visibility = if (isTv) View.GONE else View.VISIBLE
+            setOnClickListener { finish() }
         }
 
         setupTouch()
@@ -232,6 +244,7 @@ class MainActivity : Activity() {
             .putString("order", channels.joinToString("\n") { it.name })
             .putString("currentName", channels[current].name)
             .putString("previousName", channels[previous].name)
+            .putString("hidden", hidden.joinToString("\n"))
             .apply()
     }
 
@@ -330,13 +343,60 @@ class MainActivity : Activity() {
         movingPos = if (on) pos else -1
         panelHint.text = when {
             isTv && on -> "▲▼ verschieben   OK ablegen"
-            isTv -> "OK einschalten   ▶ Sender verschieben"
+            isTv -> "OK einschalten   ▶ verschieben / entfernen"
             on -> "Auf den neuen Platz tippen"
-            else -> "Tippen einschalten   lange drücken verschieben"
+            else -> "Tippen einschalten   lange drücken: verschieben / entfernen"
         }
         refreshList(movingPos)
         // Am TV die Auswahl behalten; am Handy nicht springen
         if (isTv && pos in channels.indices) channelList.setSelection(pos)
+    }
+
+    /** Menü für einen Sender: verschieben, entfernen, entfernte wiederherstellen. */
+    private fun showActions(pos: Int) {
+        if (pos !in channels.indices) return
+        val actions = mutableListOf<Pair<String, () -> Unit>>(
+            "Verschieben" to { setMoveMode(true, pos) },
+            "Aus der Liste entfernen" to { removeChannel(pos) }
+        )
+        if (hidden.isNotEmpty()) {
+            actions += "Entfernte Sender wiederherstellen (${hidden.size})" to { restoreChannels() }
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(channels[pos].name)
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private fun removeChannel(pos: Int) {
+        if (pos !in channels.indices) return
+        if (channels.size <= 1) {
+            Toast.makeText(this, "Der letzte Sender bleibt in der Liste", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val gone = channels[pos]
+        val wasPlaying = pos == current
+        val cur = channels[current]
+        val prev = channels[previous]
+        channels.removeAt(pos)
+        hidden.add(gone.name)
+        current = if (wasPlaying) pos.coerceAtMost(channels.lastIndex) else channels.indexOf(cur)
+        previous = channels.indexOf(prev).let { if (it < 0) current else it }
+        saveState()
+        refreshList()
+        if (isTv) channelList.setSelection(pos.coerceAtMost(channels.lastIndex))
+        if (wasPlaying) tune(current, remember = false)
+        Toast.makeText(this, "${gone.name} entfernt – über das Menü wiederherstellbar", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun restoreChannels() {
+        val back = allChannels.filter { it.name in hidden && it !in channels }
+        channels.addAll(back)
+        hidden.clear()
+        saveState()
+        refreshList()
+        Toast.makeText(this, "${back.size} Sender wiederhergestellt (am Ende der Liste)", Toast.LENGTH_SHORT).show()
     }
 
     /** Fernbedienung: aufgenommenen Sender einen Platz nach oben (-1) oder unten (+1) schieben. */
@@ -415,7 +475,7 @@ class MainActivity : Activity() {
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    if (first) setMoveMode(true)
+                    if (first) showActions(channelList.selectedItemPosition)
                     return true
                 }
             }
