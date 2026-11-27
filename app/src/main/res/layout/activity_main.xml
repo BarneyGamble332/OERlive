@@ -94,10 +94,10 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/infoHint"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="▲▼ umschalten   OK Senderliste   ◀ letzter Sender"
                 android:textColor="#B0B8C8"
                 android:textSize="16sp" />
         </LinearLayout>
@@ -106,6 +106,7 @@
     <!-- Senderliste -->
     <LinearLayout
         android:id="@+id/channelPanel"
+        android:clickable="true"
         android:layout_width="440dp"
         android:layout_height="match_parent"
         android:layout_gravity="start"

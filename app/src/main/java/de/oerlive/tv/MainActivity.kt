@@ -1,11 +1,18 @@
 package de.oerlive.tv
 
 import android.app.Activity
+import android.app.UiModeManager
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.GestureDetector
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.LinearLayout
@@ -21,6 +28,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import org.json.JSONArray
+import kotlin.math.abs
 
 data class Channel(val name: String, val url: String)
 
@@ -39,6 +47,12 @@ data class Channel(val name: String, val url: String)
  *
  * In der Senderliste:
  *   ▶               Sender aufnehmen, dann ▲▼ verschieben, OK = ablegen
+ *
+ * Handy (Touch):
+ *   nach oben/unten wischen   Sender umschalten
+ *   nach rechts wischen       zuletzt gesehener Sender
+ *   tippen                    Senderliste öffnen/schließen
+ *   Liste: tippen = einschalten, lange drücken = aufnehmen, dann Zielplatz antippen
  */
 class MainActivity : Activity() {
 
@@ -46,6 +60,8 @@ class MainActivity : Activity() {
     private lateinit var adapter: ArrayAdapter<String>
     private lateinit var panelHint: TextView
     private var moveMode = false
+    private var movingPos = -1
+    private var isTv = true
     private var player: ExoPlayer? = null
 
     private lateinit var playerView: PlayerView
@@ -86,6 +102,13 @@ class MainActivity : Activity() {
         channelList = findViewById(R.id.channelList)
         panelHint = findViewById(R.id.panelHint)
 
+        isTv = (getSystemService(UI_MODE_SERVICE) as UiModeManager).currentModeType ==
+            Configuration.UI_MODE_TYPE_TELEVISION ||
+            packageManager.hasSystemFeature("amazon.hardware.fire_tv")
+        findViewById<TextView>(R.id.infoHint).text =
+            if (isTv) "▲▼ umschalten   OK Senderliste   ◀ letzter Sender"
+            else "↑↓ wischen umschalten   Tippen Senderliste"
+
         channels = applySavedOrder(loadChannels())
         current = indexOfName(prefs.getString("currentName", null), 0)
         previous = indexOfName(prefs.getString("previousName", null), current)
@@ -93,8 +116,68 @@ class MainActivity : Activity() {
         adapter = ArrayAdapter(this, R.layout.item_channel, android.R.id.text1, ArrayList(labels()))
         channelList.adapter = adapter
         channelList.onItemClickListener = AdapterView.OnItemClickListener { _, _, pos, _ ->
-            hideChannelList()
-            tune(pos)
+            if (moveMode) {
+                // Touch: aufgenommenen Sender auf den angetippten Platz legen
+                moveItem(movingPos, pos)
+                setMoveMode(false)
+            } else {
+                hideChannelList()
+                tune(pos)
+            }
+        }
+        channelList.onItemLongClickListener = AdapterView.OnItemLongClickListener { _, _, pos, _ ->
+            setMoveMode(true, pos)
+            true
+        }
+
+        setupTouch()
+    }
+
+    // ---------------------------------------------------------------- Touch (Handy)
+
+    private fun setupTouch() {
+        val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
+
+            override fun onSingleTapUp(e: MotionEvent): Boolean {
+                if (channelPanel.visibility == View.VISIBLE) hideChannelList() else showChannelList()
+                return true
+            }
+
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                if (channelPanel.visibility == View.VISIBLE) return false
+                return when {
+                    abs(vy) > abs(vx) && abs(vy) > 600 -> {
+                        tune(if (vy < 0) current + 1 else current - 1); true
+                    }
+                    abs(vx) > abs(vy) && vx > 600 -> {
+                        tune(previous); true
+                    }
+                    else -> false
+                }
+            }
+        })
+        playerView.setOnTouchListener { _, e -> detector.onTouchEvent(e) }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    /** Vollbild: Status- und Navigationsleiste ausblenden (am Handy per Wischen vom Rand zurückholbar). */
+    private fun hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.systemBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
         }
     }
 
@@ -200,7 +283,8 @@ class MainActivity : Activity() {
                 errorText.visibility = View.VISIBLE
                 handler.postDelayed(retry, 4000)
             } else {
-                errorText.text = "${channels[current].name} ist nicht erreichbar.\n▲▼ anderen Sender wählen"
+                errorText.text = "${channels[current].name} ist nicht erreichbar.\n" +
+                    (if (isTv) "▲▼ anderen Sender wählen" else "Wischen für anderen Sender")
                 errorText.visibility = View.VISIBLE
             }
         }
@@ -240,32 +324,41 @@ class MainActivity : Activity() {
         channelPanel.visibility = View.GONE
     }
 
-    private fun setMoveMode(on: Boolean) {
-        val pos = channelList.selectedItemPosition
-        if (on && pos == AdapterView.INVALID_POSITION) return
+    private fun setMoveMode(on: Boolean, pos: Int = channelList.selectedItemPosition) {
+        if (on && pos !in channels.indices) return
         moveMode = on
-        panelHint.text = if (on) "▲▼ verschieben   OK ablegen" else "OK einschalten   ▶ Sender verschieben"
-        refreshList(if (on) pos else -1)
-        if (pos != AdapterView.INVALID_POSITION) channelList.setSelection(pos)
+        movingPos = if (on) pos else -1
+        panelHint.text = when {
+            isTv && on -> "▲▼ verschieben   OK ablegen"
+            isTv -> "OK einschalten   ▶ Sender verschieben"
+            on -> "Auf den neuen Platz tippen"
+            else -> "Tippen einschalten   lange drücken verschieben"
+        }
+        refreshList(movingPos)
+        // Am TV die Auswahl behalten; am Handy nicht springen
+        if (isTv && pos in channels.indices) channelList.setSelection(pos)
     }
 
-    /** Ausgewählten Sender in der Liste um einen Platz nach oben (-1) oder unten (+1) schieben. */
+    /** Fernbedienung: aufgenommenen Sender einen Platz nach oben (-1) oder unten (+1) schieben. */
     private fun moveSelected(delta: Int) {
-        val from = channelList.selectedItemPosition
+        val from = movingPos
         val to = from + delta
-        if (from == AdapterView.INVALID_POSITION || to !in channels.indices) return
-        java.util.Collections.swap(channels, from, to)
-        current = swapIndex(current, from, to)
-        previous = swapIndex(previous, from, to)
-        saveState()
+        if (from !in channels.indices || to !in channels.indices) return
+        moveItem(from, to)
+        movingPos = to
         refreshList(to)
         channelList.setSelection(to)
     }
 
-    private fun swapIndex(i: Int, a: Int, b: Int) = when (i) {
-        a -> b
-        b -> a
-        else -> i
+    /** Sender von Platz [from] nach Platz [to] verschieben, laufenden/letzten Sender mitführen. */
+    private fun moveItem(from: Int, to: Int) {
+        if (from !in channels.indices || to !in channels.indices || from == to) return
+        val cur = channels[current]
+        val prev = channels[previous]
+        channels.add(to, channels.removeAt(from))
+        current = channels.indexOf(cur)
+        previous = channels.indexOf(prev)
+        saveState()
     }
 
     private fun addDigit(d: Int) {

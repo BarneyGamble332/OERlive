@@ -1,4 +1,4 @@
-# ÖR Live – Fire-TV-App
+# ÖR Live – Fire TV & Android-Handy
 
 Live-Programme von ARD, ZDF, den Dritten, ARTE, 3sat, KiKA usw. Umschalten mit der Fernbedienung wie an einem normalen Fernseher.
 
@@ -16,7 +16,20 @@ Live-Programme von ARD, ZDF, den Dritten, ARTE, 3sat, KiKA usw. Umschalten mit d
 
 Beim Start läuft der zuletzt gesehene Sender. Untertitel sind ausgeschaltet.
 
-### Sender sortieren
+### Am Handy
+
+| Geste                    | Funktion                          |
+|--------------------------|-----------------------------------|
+| nach oben / unten wischen| nächster / vorheriger Sender      |
+| nach rechts wischen      | zuletzt gesehener Sender          |
+| tippen                   | Senderliste öffnen / schließen    |
+| in der Liste tippen      | Sender einschalten                |
+| lange drücken            | Sender aufnehmen, dann Zielplatz antippen |
+| Zurück                   | Liste schließen · 2× = App beenden|
+
+Installieren: APK-Adresse unten im Handy-Browser öffnen und die Installation erlauben.
+
+### Sender sortieren (Fernbedienung)
 
 1. OK drücken, um die Senderliste zu öffnen
 2. Zum Sender gehen und ▶ drücken, um ihn aufzunehmen (↕ erscheint)
