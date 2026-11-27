@@ -14,7 +14,16 @@ Live-Programme von ARD, ZDF, den Dritten, ARTE, 3sat, KiKA usw. Umschalten mit d
 | ⏯               | Pause / weiter (springt wieder live)  |
 | Zurück           | Liste schließen · 2× = App beenden    |
 
-Beim Start läuft der zuletzt gesehene Sender.
+Beim Start läuft der zuletzt gesehene Sender. Untertitel sind ausgeschaltet.
+
+### Sender sortieren
+
+1. OK drücken, um die Senderliste zu öffnen
+2. Zum Sender gehen und ▶ drücken, um ihn aufzunehmen (↕ erscheint)
+3. Mit ▲▼ an den gewünschten Platz schieben
+4. OK drücken, um ihn abzulegen
+
+Die Reihenfolge bleibt gespeichert. Der laufende Sender ist mit ● markiert.
 
 ## Bauen
 

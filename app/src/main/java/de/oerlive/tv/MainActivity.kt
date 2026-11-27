@@ -13,6 +13,7 @@ import android.widget.ListView
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -35,10 +36,16 @@ data class Channel(val name: String, val url: String)
  *   0–9             Sendernummer direkt eingeben
  *   Play/Pause      anhalten / weiter
  *   Zurück          Liste schließen, sonst 2× drücken zum Beenden
+ *
+ * In der Senderliste:
+ *   ▶               Sender aufnehmen, dann ▲▼ verschieben, OK = ablegen
  */
 class MainActivity : Activity() {
 
-    private lateinit var channels: List<Channel>
+    private lateinit var channels: MutableList<Channel>
+    private lateinit var adapter: ArrayAdapter<String>
+    private lateinit var panelHint: TextView
+    private var moveMode = false
     private var player: ExoPlayer? = null
 
     private lateinit var playerView: PlayerView
@@ -77,15 +84,14 @@ class MainActivity : Activity() {
         infoName = findViewById(R.id.infoName)
         channelPanel = findViewById(R.id.channelPanel)
         channelList = findViewById(R.id.channelList)
+        panelHint = findViewById(R.id.panelHint)
 
-        channels = loadChannels()
-        current = prefs.getInt("current", 0).coerceIn(0, channels.lastIndex)
-        previous = prefs.getInt("previous", current).coerceIn(0, channels.lastIndex)
+        channels = applySavedOrder(loadChannels())
+        current = indexOfName(prefs.getString("currentName", null), 0)
+        previous = indexOfName(prefs.getString("previousName", null), current)
 
-        channelList.adapter = ArrayAdapter(
-            this, R.layout.item_channel, android.R.id.text1,
-            channels.mapIndexed { i, c -> "%2d  %s".format(i + 1, c.name) }
-        )
+        adapter = ArrayAdapter(this, R.layout.item_channel, android.R.id.text1, ArrayList(labels()))
+        channelList.adapter = adapter
         channelList.onItemClickListener = AdapterView.OnItemClickListener { _, _, pos, _ ->
             hideChannelList()
             tune(pos)
@@ -95,6 +101,10 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         val p = ExoPlayer.Builder(this).build()
+        // Untertitel grundsätzlich aus (manche Sender liefern sie standardmäßig mit)
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            .build()
         p.addListener(playerListener)
         playerView.player = p
         player = p
@@ -120,13 +130,35 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Gespeicherte Reihenfolge anwenden; neue Sender aus channels.json kommen ans Ende. */
+    private fun applySavedOrder(list: List<Channel>): MutableList<Channel> {
+        val saved = prefs.getString("order", null)?.split("\n") ?: return list.toMutableList()
+        val byName = list.associateBy { it.name }
+        val result = saved.mapNotNull { byName[it] }.distinct().toMutableList()
+        list.filter { it !in result }.forEach { result.add(it) }
+        return result
+    }
+
+    private fun indexOfName(name: String?, fallback: Int): Int {
+        val i = channels.indexOfFirst { it.name == name }
+        return if (i >= 0) i else fallback.coerceIn(0, channels.lastIndex)
+    }
+
+    private fun saveState() {
+        prefs.edit()
+            .putString("order", channels.joinToString("\n") { it.name })
+            .putString("currentName", channels[current].name)
+            .putString("previousName", channels[previous].name)
+            .apply()
+    }
+
     private fun tune(index: Int, remember: Boolean = true) {
         if (channels.isEmpty()) return
         val target = ((index % channels.size) + channels.size) % channels.size
         if (remember && target != current) previous = current
         current = target
         retries = 0
-        prefs.edit().putInt("current", current).putInt("previous", previous).apply()
+        saveState()
 
         handler.removeCallbacks(retry)
         errorText.visibility = View.GONE
@@ -184,16 +216,56 @@ class MainActivity : Activity() {
         handler.postDelayed(hideInfo, 4000)
     }
 
+    private fun labels(movingIndex: Int = -1): List<String> = channels.mapIndexed { i, c ->
+        val mark = if (i == movingIndex) "↕ " else ""
+        val live = if (i == current) "  ●" else ""
+        "%2d  %s%s%s".format(i + 1, mark, c.name, live)
+    }
+
+    private fun refreshList(movingIndex: Int = -1) {
+        adapter.clear()
+        adapter.addAll(labels(movingIndex))
+    }
+
     private fun showChannelList() {
         infoBanner.visibility = View.GONE
+        setMoveMode(false)
         channelPanel.visibility = View.VISIBLE
-        channelList.setItemChecked(current, true)
         channelList.setSelection(current)
         channelList.requestFocus()
     }
 
     private fun hideChannelList() {
+        setMoveMode(false)
         channelPanel.visibility = View.GONE
+    }
+
+    private fun setMoveMode(on: Boolean) {
+        val pos = channelList.selectedItemPosition
+        if (on && pos == AdapterView.INVALID_POSITION) return
+        moveMode = on
+        panelHint.text = if (on) "▲▼ verschieben   OK ablegen" else "OK einschalten   ▶ Sender verschieben"
+        refreshList(if (on) pos else -1)
+        if (pos != AdapterView.INVALID_POSITION) channelList.setSelection(pos)
+    }
+
+    /** Ausgewählten Sender in der Liste um einen Platz nach oben (-1) oder unten (+1) schieben. */
+    private fun moveSelected(delta: Int) {
+        val from = channelList.selectedItemPosition
+        val to = from + delta
+        if (from == AdapterView.INVALID_POSITION || to !in channels.indices) return
+        java.util.Collections.swap(channels, from, to)
+        current = swapIndex(current, from, to)
+        previous = swapIndex(previous, from, to)
+        saveState()
+        refreshList(to)
+        channelList.setSelection(to)
+    }
+
+    private fun swapIndex(i: Int, a: Int, b: Int) = when (i) {
+        a -> b
+        b -> a
+        else -> i
     }
 
     private fun addDigit(d: Int) {
@@ -227,14 +299,34 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
 
-        // Senderliste offen: ListView übernimmt Hoch/Runter/OK, wir nur Zurück/Links
+        // Senderliste offen
         if (channelPanel.visibility == View.VISIBLE) {
-            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_DPAD_LEFT ||
-                code == KeyEvent.KEYCODE_MENU
-            ) {
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) hideChannelList()
+            val down = event.action == KeyEvent.ACTION_DOWN
+            val first = down && event.repeatCount == 0
+
+            // Verschiebe-Modus: ▲▼ schieben den Sender, alles andere legt ihn ab
+            if (moveMode) {
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_UP -> if (down) moveSelected(-1)
+                    KeyEvent.KEYCODE_DPAD_DOWN -> if (down) moveSelected(+1)
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                    KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BACK ->
+                        if (first) setMoveMode(false)
+                }
                 return true
             }
+
+            when (code) {
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MENU -> {
+                    if (first) hideChannelList()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (first) setMoveMode(true)
+                    return true
+                }
+            }
+            // ListView übernimmt Hoch/Runter/OK
             return super.dispatchKeyEvent(event)
         }
 
