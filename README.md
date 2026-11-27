@@ -16,25 +16,27 @@ Live-Programme von ARD, ZDF, den Dritten, ARTE, 3sat, KiKA usw. Umschalten mit d
 
 Beim Start läuft der zuletzt gesehene Sender.
 
-## Bauen (Linux)
+## Bauen
 
-Voraussetzung: Android Studio **oder** JDK 17+ und Android SDK (`ANDROID_HOME` gesetzt bzw. `local.properties` mit `sdk.dir=...`).
-
-```bash
-./gradlew assembleRelease
-# APK: app/build/outputs/apk/release/app-release.apk
-```
-
-In Android Studio: Projektordner öffnen → *Build → Build APK(s)*.
+Jeder Push auf GitHub baut die App automatisch (Reiter *Actions*).
+Die fertige APK liegt danach unter *Releases → apk-latest*.
 
 ## Auf den Fire TV Stick
 
+**Ohne PC:** Am Stick die App „Downloader“ öffnen und diese Adresse eingeben:
+`https://github.com/BarneyGamble332/OerLive/releases/download/apk-latest/OerLive.apk`
+
+**Mit PC:**
 ```bash
 adb connect <IP-des-Sticks>:5555
-adb install -r app/build/outputs/apk/release/app-release.apk
+wget -O OerLive.apk https://github.com/BarneyGamble332/OerLive/releases/download/apk-latest/OerLive.apk
+adb install -r OerLive.apk
 ```
 
-Die App erscheint danach unter *Apps* („ÖR Live“) und kann von dort auf den Startbildschirm gezogen werden.
+Updates installieren sich über die alte Version (gleicher Signaturschlüssel).
+Die App erscheint unter *Apps* („ÖR Live“) und kann auf den Startbildschirm gezogen werden.
+
+App-Symbol und Banner neu erzeugen: `python3 icon/make_icon.py app/src/main/res`
 
 ## Sender ändern / Reihenfolge
 
