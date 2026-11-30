@@ -27,5 +27,6 @@
   { "name": "SWR Baden-Württemberg",      "url": "https://swrbwd-hls.akamaized.net/hls/live/2018672/swrbwd/master.m3u8" },
   { "name": "SWR Rheinland-Pfalz",        "url": "https://swrrpd-hls.akamaized.net/hls/live/2018676/swrrpd/master.m3u8" },
   { "name": "WDR",                        "url": "https://wdrfs247.akamaized.net/hls/live/681509/wdr_msl4_fs247/index.m3u8" },
-  { "name": "Welt",                       "url": "https://w-live2weltcms.akamaized.net/hls/live/2041019/Welt-LivePGM/index.m3u8" }
+  { "name": "Welt",                       "url": "https://w-live2weltcms.akamaized.net/hls/live/2041019/Welt-LivePGM/index.m3u8" },
+  { "name": "ORF 1",                      "url": "https://test02.mdn.ors.at/orf/orf1/qxa/manifest.m3u8" }
 ]
